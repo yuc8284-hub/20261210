@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<!-- 宣告文件類型為 HTML5 -->
+<html lang="zh-TW">
+  <!-- 網頁標頭區塊 -->
+  <head>
+    <!-- 設定字元編碼為 UTF-8 -->
+    <meta charset="utf-8" />
+    <!-- 設定行動裝置與響應式視口 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- 設定網頁標題 -->
+    <title>3D 水上遊樂園（多人連線版）</title>
+    <!-- 載入既有樣式表 -->
+    <link rel="stylesheet" type="text/css" href="style.css">
+    <!-- 載入專案本地的 p5.js 函式庫 -->
+    <script src="libraries/p5.min.js"></script>
+    <!-- 載入專案本地的 p5.sound 函式庫 -->
+    <script src="libraries/p5.sound.min.js"></script>
+    <!-- 載入 Three.js 函式庫 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- 直接從老師的全班共用伺服器匯入 mp.js -->
+    <script src="https://cfchen58.synology.me:3443/mp.js"></script>
+    <!-- 內嵌介面、純文字標籤與自訂面板樣式 -->
+    <style>
+      /* 遊戲開始角色自訂遮罩面板 */
+      #char-setup-modal {
+        position: fixed;
+        inset: 0;
+        background: rgba(20, 40, 70, 0.55);
+        backdrop-filter: blur(6px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 25;
+        font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+      }
+      /* 自訂卡片主體 */
+      .setup-card {
+        width: 420px;
+        max-width: 92vw;
+        background: #ffffff;
+        border-radius: 18px;
+        padding: 22px 24px;
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25);
+        color: #1d2d44;
+      }
+      /* 卡片標題 */
+      .setup-card h2 {
+        margin: 0 0 14px 0;
+        font-size: 20px;
+        text-align: center;
+      }
+      /* 單一設定列 */
+      .setup-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 11px;
+        font-size: 14px;
+      }
+      /* 文字輸入框與下拉選單樣式 */
+      .setup-row input[type="text"],
+      .setup-row select {
+        width: 58%;
+        padding: 6px 10px;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+        font-size: 14px;
+        background: #f8fafc;
+      }
+      /* 顏色選擇器樣式 */
+      .setup-row input[type="color"] {
+        width: 58px;
+        height: 30px;
+        border: none;
+        background: transparent;
+        cursor: pointer;
+      }
+      /* 套用／開始按鈕 */
+      #start-game-btn {
+        width: 100%;
+        margin-top: 8px;
+        padding: 11px;
+        border: none;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #ff758f, #ff9f1c);
+        color: #ffffff;
+        font-size: 16px;
+        font-weight: bold;
+        cursor: pointer;
+      }
+      /* 畫面上方操作提示列 */
+      #hud-tip {
+        position: fixed;
+        top: 12px;
+        left: 12px;
+        z-index: 10;
+        background: rgba(255, 255, 255, 0.88);
+        color: #1d2d44;
+        padding: 8px 14px;
+        border-radius: 10px;
+        font-size: 13px;
+        font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+        pointer-events: none;
+      }
+      /* 右上角控制按鈕列 */
+      #top-controls {
+        position: fixed;
+        top: 12px;
+        right: 12px;
+        z-index: 12;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+      }
+      /* 線上人數狀態徽章 */
+      #mp-status-badge {
+        padding: 8px 12px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.9);
+        color: #1d2d44;
+        font-size: 13px;
+        font-weight: bold;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+      }
+      /* 控制按鈕樣式 */
+      .hud-btn {
+        padding: 8px 14px;
+        border: none;
+        border-radius: 10px;
+        background: #1d2d44;
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: bold;
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      }
+      /* 搭船詢問對話框 */
+      #boat-modal {
+        position: fixed;
+        bottom: 68px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 20;
+        display: none;
+        background: rgba(255, 255, 255, 0.96);
+        color: #1d2d44;
+        padding: 16px 22px;
+        border-radius: 14px;
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+        font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+        text-align: center;
+      }
+      /* 搭船對話框按鈕群組 */
+      .boat-actions {
+        margin-top: 12px;
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+      }
+      /* 同意搭船按鈕 */
+      #board-yes-btn {
+        padding: 7px 16px;
+        border: none;
+        border-radius: 8px;
+        background: #06d6a0;
+        color: #ffffff;
+        font-weight: bold;
+        cursor: pointer;
+      }
+      /* 取消搭船按鈕 */
+      #board-no-btn {
+        padding: 7px 16px;
+        border: none;
+        border-radius: 8px;
+        background: #e2e8f0;
+        color: #1d2d44;
+        font-weight: bold;
+        cursor: pointer;
+      }
+      /* 本地與遠端玩家頭頂暱稱：純文字顯示 */
+      #player-name-tag,
+      .remote-name-tag {
+        position: fixed;
+        z-index: 9;
+        transform: translate(-50%, -100%);
+        background: transparent;
+        border: none;
+        box-shadow: none;
+        padding: 0;
+        color: #1d2d44;
+        font-size: 13px;
+        font-weight: bold;
+        font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+        pointer-events: none;
+        white-space: nowrap;
+        display: none;
+      }
+      /* 角色相遇問候與聊天話語：純文字顯示 */
+      .greeting-bubble {
+        position: fixed;
+        z-index: 15;
+        transform: translate(-50%, -135%);
+        background: transparent;
+        border: none;
+        box-shadow: none;
+        padding: 0;
+        color: #1d2d44;
+        font-size: 14px;
+        font-weight: bold;
+        font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+        pointer-events: none;
+        white-space: nowrap;
+      }
+      /* 右下角多人聊天輸入列 */
+      #mp-chat-bar {
+        position: fixed;
+        bottom: 14px;
+        right: 14px;
+        z-index: 14;
+        display: flex;
+        gap: 6px;
+        background: rgba(255, 255, 255, 0.9);
+        padding: 6px 8px;
+        border-radius: 12px;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+        font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+      }
+      #mp-chat-input {
+        width: 180px;
+        padding: 6px 10px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        font-size: 13px;
+        outline: none;
+      }
+      #mp-chat-send {
+        padding: 6px 12px;
+        border: none;
+        border-radius: 8px;
+        background: #3a86ff;
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: bold;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <!-- 網頁主體區塊 -->
+  <body>
+    <!-- 本地玩家頭頂暱稱純文字標籤 -->
+    <div id="player-name-tag"></div>
+    <!-- 遠端玩家頭頂暱稱純文字容器 -->
+    <div id="remote-labels-layer"></div>
+    <!-- 問候與聊天純文字容器 -->
+    <div id="greeting-layer"></div>
+
+    <!-- 畫面左上角操作提示 -->
+    <div id="hud-tip">點擊平台或橋樑移動｜點擊船隻搭船｜點擊空白或按 N 切換夜晚｜左鍵拖曳旋轉視角｜滾輪縮放</div>
+
+    <!-- 畫面右上角功能按鈕列 -->
+    <div id="top-controls">
+      <!-- 多人連線狀態與線上人數顯示 -->
+      <div id="mp-status-badge">連線中...</div>
+      <!-- 自訂角色按鈕 -->
+      <button id="open-setup-btn" class="hud-btn" type="button">自訂角色</button>
+      <!-- 切換白天與夜晚按鈕 -->
+      <button id="toggle-night-btn" class="hud-btn" type="button">切換夜晚</button>
+      <!-- 搭船中可提前下船按鈕 -->
+      <button id="disembark-btn" class="hud-btn" type="button" style="display: none; background: #ff595e;">下船</button>
+    </div>
+
+    <!-- 右下角多人即時聊天輸入欄 -->
+    <div id="mp-chat-bar">
+      <input id="mp-chat-input" type="text" maxlength="40" placeholder="輸入聊天訊息並按 Enter..." />
+      <button id="mp-chat-send" type="button">發送</button>
+    </div>
+
+    <!-- 點擊船隻後出現的搭船確認對話框 -->
+    <div id="boat-modal">
+      <div id="boat-modal-text">要搭乘這艘遊樂園小船繞島嶼一圈嗎？</div>
+      <div class="boat-actions">
+        <button id="board-yes-btn" type="button">搭船繞島一圈</button>
+        <button id="board-no-btn" type="button">先不要</button>
+      </div>
+    </div>
+
+    <!-- 角色自訂面板 -->
+    <div id="char-setup-modal">
+      <div class="setup-card">
+        <h2>遊樂園角色自訂</h2>
+        <!-- 暱稱輸入 -->
+        <div class="setup-row">
+          <label for="cfg-nickname">玩家暱稱</label>
+          <input id="cfg-nickname" type="text" maxlength="12" value="快樂旅人" placeholder="請輸入暱稱" />
+        </div>
+        <!-- 上衣顏色 -->
+        <div class="setup-row">
+          <label for="cfg-shirt">上衣顏色</label>
+          <input id="cfg-shirt" type="color" value="#ff758f" />
+        </div>
+        <!-- 頭髮顏色 -->
+        <div class="setup-row">
+          <label for="cfg-hair">頭髮顏色</label>
+          <input id="cfg-hair" type="color" value="#4a2c2a" />
+        </div>
+        <!-- 帽子選擇：草帽、鴨舌帽、貝雷帽、不戴 -->
+        <div class="setup-row">
+          <label for="cfg-hat">帽子款式</label>
+          <select id="cfg-hat">
+            <option value="straw">草帽</option>
+            <option value="cap">鴨舌帽</option>
+            <option value="beret">貝雷帽</option>
+            <option value="none">不戴帽子</option>
+          </select>
+        </div>
+        <!-- 背包選擇：背包、側背包、提袋、不背 -->
+        <div class="setup-row">
+          <label for="cfg-bag">背包／提袋</label>
+          <select id="cfg-bag">
+            <option value="backpack">後背包</option>
+            <option value="crossbody">側背包</option>
+            <option value="tote">提袋</option>
+            <option value="none">不攜帶</option>
+          </select>
+        </div>
+        <!-- 零食選擇：洋芋片、巧克力、果凍、不帶 -->
+        <div class="setup-row">
+          <label for="cfg-snack">隨身零食</label>
+          <select id="cfg-snack">
+            <option value="chips">洋芋片</option>
+            <option value="chocolate">巧克力</option>
+            <option value="jelly">果凍</option>
+            <option value="none">不帶零食</option>
+          </select>
+        </div>
+        <!-- 確認套用按鈕 -->
+        <button id="start-game-btn" type="button">套用角色</button>
+      </div>
+    </div>
+
+    <!-- 先載入 scene.js -->
+    <script src="scene.js"></script>
+    <!-- 再載入 sketch.js -->
+    <script src="sketch.js"></script>
+  </body>
+</html>
